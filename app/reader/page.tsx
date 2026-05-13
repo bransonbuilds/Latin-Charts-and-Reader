@@ -323,7 +323,15 @@ export default function ReaderPage() {
   };
 
   return (
-    <main style={{ width: '100%', minHeight: 'calc(100vh - 73px)', padding: '1.25rem 1.5rem 2rem 5.25rem' }}>
+    <main
+      style={{
+        boxSizing: 'border-box',
+        width: '100%',
+        maxWidth: '100%',
+        minHeight: 'calc(100vh - 73px)',
+        padding: '1.25rem 1.25rem 2rem 5.25rem',
+      }}
+    >
       <section
         style={{
           background: '#ffffff',
@@ -336,6 +344,8 @@ export default function ReaderPage() {
           alignItems: 'center',
           gap: '1rem',
           flexWrap: 'wrap',
+          boxSizing: 'border-box',
+          maxWidth: '100%',
         }}
       >
         <div>
@@ -353,34 +363,17 @@ export default function ReaderPage() {
           borderRadius: '16px',
           padding: '1.25rem',
           minHeight: 'calc(100vh - 230px)',
+          minWidth: 0,
+          boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>
-              {selectedText?.title ?? 'No text selected'}
-            </div>
-            <div style={{ marginTop: '0.25rem', color: '#64748b' }}>
-              {selectedText ? `${selectedParagraphs.length} paragraphs` : 'Open Manage Texts to add or choose a passage.'}
-            </div>
+        <div>
+          <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>
+            {selectedText?.title ?? 'No text selected'}
           </div>
-          {selectedText && (
-            <button
-              type="button"
-              onClick={() => startEditing(selectedText)}
-              style={{
-                border: '1px solid #cbd5e1',
-                borderRadius: '10px',
-                background: '#ffffff',
-                padding: '0.65rem 0.95rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                alignSelf: 'start',
-              }}
-            >
-              Edit This Text
-            </button>
-          )}
+          <div style={{ marginTop: '0.25rem', color: '#64748b' }}>
+            {selectedText ? `${selectedParagraphs.length} paragraphs` : 'Open Manage Texts to add or choose a passage.'}
+          </div>
         </div>
 
         {!selectedText && (
@@ -399,7 +392,7 @@ export default function ReaderPage() {
         )}
 
         {selectedText && (
-          <div style={{ marginTop: '1.25rem', display: 'grid', gap: '1rem' }}>
+          <div style={{ marginTop: '1.25rem', display: 'grid', gap: '1rem', minWidth: 0 }}>
             {selectedParagraphs.map((paragraph, paragraphIndex) => (
               <article
                 key={`${selectedText.id}-${paragraphIndex}`}
@@ -408,6 +401,8 @@ export default function ReaderPage() {
                   borderRadius: '12px',
                   padding: '1rem',
                   background: '#f8fafc',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -428,6 +423,9 @@ export default function ReaderPage() {
                     fontFamily: 'Georgia, serif',
                     fontSize: '1.1rem',
                     lineHeight: 1.9,
+                    whiteSpace: 'normal',
+                    overflowWrap: 'break-word',
+                    wordBreak: 'break-word',
                   }}
                 >
                   {tokenizeParagraph(paragraph).map((token, tokenIndex) => {
@@ -731,7 +729,7 @@ export default function ReaderPage() {
             alignItems: 'center',
             justifyContent: 'center',
             padding: '1rem',
-            zIndex: 60,
+            zIndex: 80,
           }}
           onClick={cancelDelete}
         >
