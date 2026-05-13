@@ -17,8 +17,19 @@ type PracticeOption = '1-2' | '3' | '4' | '5';
 interface Column {
   id: string;
   label: string;
+  shortLabel: string;
   number: GrammaticalNumber;
   gender: Gender;
+}
+
+interface ResponsiveColumn extends Column {
+  columnIndex: number;
+}
+
+interface ColumnGroup {
+  id: string;
+  label: string;
+  columns: ResponsiveColumn[];
 }
 
 interface CellDescriptor {
@@ -36,15 +47,23 @@ interface Answer {
 type SessionStatus = 'idle' | 'in-progress' | 'finished';
 
 const COLUMNS: Column[] = [
-  { id: 'sing-masc', label: 'Sing. Masc.', number: 'Singular', gender: 'Masc' },
-  { id: 'sing-fem', label: 'Sing. Fem.', number: 'Singular', gender: 'Fem' },
-  { id: 'sing-neut', label: 'Sing. Neut.', number: 'Singular', gender: 'Neut' },
-  { id: 'pl-masc', label: 'Plur. Masc.', number: 'Plural', gender: 'Masc' },
-  { id: 'pl-fem', label: 'Plur. Fem.', number: 'Plural', gender: 'Fem' },
-  { id: 'pl-neut', label: 'Plur. Neut.', number: 'Plural', gender: 'Neut' },
+  { id: 'sing-masc', label: 'Sing. Masc.', shortLabel: 'S. M.', number: 'Singular', gender: 'Masc' },
+  { id: 'sing-fem', label: 'Sing. Fem.', shortLabel: 'S. F.', number: 'Singular', gender: 'Fem' },
+  { id: 'sing-neut', label: 'Sing. Neut.', shortLabel: 'S. N.', number: 'Singular', gender: 'Neut' },
+  { id: 'pl-masc', label: 'Plur. Masc.', shortLabel: 'P. M.', number: 'Plural', gender: 'Masc' },
+  { id: 'pl-fem', label: 'Plur. Fem.', shortLabel: 'P. F.', number: 'Plural', gender: 'Fem' },
+  { id: 'pl-neut', label: 'Plur. Neut.', shortLabel: 'P. N.', number: 'Plural', gender: 'Neut' },
 ];
 
+const RESPONSIVE_COLUMNS: ResponsiveColumn[] = COLUMNS.map((column, columnIndex) => ({
+  ...column,
+  columnIndex,
+}));
+
 const TOTAL_CELLS = CASES.length * COLUMNS.length; // 5 * 6 = 30
+const SIX_COLUMN_BREAKPOINT = 920;
+const THREE_COLUMN_BREAKPOINT = 660;
+const TWO_COLUMN_BREAKPOINT = 420;
 
 function buildCells(): CellDescriptor[] {
   const cells: CellDescriptor[] = [];
@@ -152,6 +171,59 @@ function applyMacrons(value: string): string {
     .replace(/UU/g, 'Ū');
 }
 
+function buildColumnGroups(columnsPerTable: number): ColumnGroup[] {
+  if (columnsPerTable >= 6) {
+    return [
+      {
+        id: 'all',
+        label: 'All Endings',
+        columns: RESPONSIVE_COLUMNS,
+      },
+    ];
+  }
+
+  if (columnsPerTable === 3) {
+    return [
+      {
+        id: 'singular',
+        label: 'Singular',
+        columns: RESPONSIVE_COLUMNS.slice(0, 3),
+      },
+      {
+        id: 'plural',
+        label: 'Plural',
+        columns: RESPONSIVE_COLUMNS.slice(3, 6),
+      },
+    ];
+  }
+
+  if (columnsPerTable === 2) {
+    return [
+      {
+        id: 'masculine',
+        label: 'Masculine',
+        columns: [RESPONSIVE_COLUMNS[0], RESPONSIVE_COLUMNS[3]],
+      },
+      {
+        id: 'feminine',
+        label: 'Feminine',
+        columns: [RESPONSIVE_COLUMNS[1], RESPONSIVE_COLUMNS[4]],
+      },
+      {
+        id: 'neuter',
+        label: 'Neuter',
+        columns: [RESPONSIVE_COLUMNS[2], RESPONSIVE_COLUMNS[5]],
+      },
+    ];
+  }
+
+  return RESPONSIVE_COLUMNS.map((column) => ({
+    id: column.id,
+    label: column.label,
+    columns: [column],
+  }));
+}
+
 export default function Page() {
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('idle');
   const [selectedOptions, setSelectedOptions] = useState<PracticeOption[]>([]);
@@ -164,8 +236,24 @@ export default function Page() {
   const [startTime, setStartTime] = useState<number | null>(null);
   const [endTime, setEndTime] = useState<number | null>(null);
   const [now, setNow] = useState<number | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(1024);
 
   const hasSelection = selectedOptions.length > 0;
+  const columnsPerTable =
+    viewportWidth < TWO_COLUMN_BREAKPOINT
+      ? 1
+      : viewportWidth < THREE_COLUMN_BREAKPOINT
+        ? 2
+        : viewportWidth < SIX_COLUMN_BREAKPOINT
+          ? 3
+          : 6;
+  const columnGroups = useMemo(
+    () => buildColumnGroups(columnsPerTable),
+    [columnsPerTable]
+  );
+  const showGroupLabels = columnGroups.length > 1;
+  const useShortColumnLabels = columnsPerTable === 3;
+  const isPhone = viewportWidth < 560;
 
   const elapsedMs = useMemo(() => {
     if (startTime == null) return null;
@@ -187,6 +275,19 @@ export default function Page() {
       window.clearInterval(id);
     };
   }, [sessionStatus]);
+
+  useEffect(() => {
+    const updateViewportWidth = () => {
+      setViewportWidth(window.innerWidth);
+    };
+
+    updateViewportWidth();
+    window.addEventListener('resize', updateViewportWidth);
+
+    return () => {
+      window.removeEventListener('resize', updateViewportWidth);
+    };
+  }, []);
 
   const toggleOption = (option: PracticeOption) => {
     if (sessionStatus === 'in-progress') return;
@@ -296,19 +397,26 @@ export default function Page() {
       : formatTimer(elapsedMs ?? 0);
 
   return (
-    <main style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
-      <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Latin Charts</h1>
-      <p style={{ marginBottom: '1rem' }}>
-        Practice noun endings across declensions with a 5×6 table.
+    <main
+      style={{
+        padding: isPhone ? '1rem 0.75rem 1.5rem' : '2rem',
+        fontFamily: 'system-ui, sans-serif',
+        maxWidth: '1400px',
+        margin: '0 auto',
+      }}
+    >
+      <h1 style={{ fontSize: isPhone ? '1.7rem' : '2rem', marginBottom: '0.5rem' }}>Latin Charts</h1>
+      <p style={{ marginBottom: '1rem', fontSize: isPhone ? '0.95rem' : '1rem' }}>
+        Practice noun endings across declensions with a responsive chart.
       </p>
 
-      <section style={{ marginBottom: '1.5rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+      <section style={{ marginBottom: '1.5rem', display: 'flex', gap: isPhone ? '0.6rem' : '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <button
           type="button"
           onClick={handleStart}
           disabled={!hasSelection || sessionStatus === 'in-progress'}
           style={{
-            padding: '0.5rem 1rem',
+            padding: isPhone ? '0.55rem 0.9rem' : '0.5rem 1rem',
             borderRadius: '0.4rem',
             border: 'none',
             background:
@@ -317,6 +425,7 @@ export default function Page() {
                 : '#9ca3af',
             color: '#fff',
             fontWeight: 600,
+            fontSize: isPhone ? '0.95rem' : '1rem',
             cursor:
               hasSelection && sessionStatus !== 'in-progress'
                 ? 'pointer'
@@ -333,7 +442,7 @@ export default function Page() {
             !hasSelection
           }
           style={{
-            padding: '0.5rem 1rem',
+            padding: isPhone ? '0.55rem 0.9rem' : '0.5rem 1rem',
             borderRadius: '0.4rem',
             border: 'none',
             background:
@@ -342,6 +451,7 @@ export default function Page() {
                 : '#dc2626',
             color: '#fff',
             fontWeight: 600,
+            fontSize: isPhone ? '0.95rem' : '1rem',
             cursor:
               sessionStatus === 'idle' && !hasSelection
                 ? 'not-allowed'
@@ -354,7 +464,7 @@ export default function Page() {
         <div
           style={{
             alignSelf: 'center',
-            fontSize: '0.95rem',
+            fontSize: isPhone ? '0.9rem' : '0.95rem',
             color: '#4b5563',
             display: 'flex',
             alignItems: 'center',
@@ -377,7 +487,7 @@ export default function Page() {
       </section>
 
       <section style={{ marginBottom: '0.35rem' }}>
-        <div style={{ marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
+        <div style={{ marginBottom: '0.35rem', fontWeight: 600, fontSize: isPhone ? '0.85rem' : '0.9rem' }}>
           Declensions
         </div>
         <div
@@ -387,7 +497,7 @@ export default function Page() {
             flexWrap: 'wrap',
             alignItems: 'stretch',
             gap: '0.35rem',
-            maxWidth: '820px',
+            width: '100%',
           }}
         >
           {(
@@ -407,7 +517,7 @@ export default function Page() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.5rem',
-                  padding: '0.35rem 0.6rem',
+                  padding: isPhone ? '0.3rem 0.5rem' : '0.35rem 0.6rem',
                   border: '1px solid #cbd5e1',
                   borderRadius: '6px',
                   background: checked ? '#eff6ff' : '#ffffff',
@@ -431,7 +541,7 @@ export default function Page() {
                     accentColor: '#2563eb',
                   }}
                 />
-                <span style={{ fontWeight: 500, color: '#1e293b', fontSize: '0.95rem', whiteSpace: 'nowrap' }}>
+                <span style={{ fontWeight: 500, color: '#1e293b', fontSize: isPhone ? '0.85rem' : '0.95rem', whiteSpace: 'nowrap' }}>
                   {label}
                 </span>
               </label>
@@ -441,174 +551,201 @@ export default function Page() {
       </section>
 
       <section style={{ marginBottom: '1.5rem' }}>
-        <table
-          style={{
-            borderCollapse: 'collapse',
-            width: '100%',
-            maxWidth: '820px',
-            border: '1px solid #ccc',
-            tableLayout: 'fixed',
-          }}
-        >
-          <colgroup>
-            {/* Size Case column to its text; keep 6 answer columns equal. */}
-            <col style={{ width: '6ch' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-            <col style={{ width: 'calc((100% - 6ch) / 6)' }} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th
-                style={{
-                  border: '1px solid #ccc',
-                  padding: '0.5rem',
-                  background: '#f5f5f5',
-                  textAlign: 'left',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Case
-              </th>
-              {COLUMNS.map((col) => (
-                <th
-                  key={col.id}
+        <div style={{ display: 'grid', gap: '1rem' }}>
+          {columnGroups.map((group) => {
+            const caseColumnWidth = isPhone ? '5ch' : '6ch';
+
+            return (
+              <div key={group.id}>
+                {showGroupLabels && (
+                  <div
+                    style={{
+                      marginBottom: '0.4rem',
+                      fontSize: isPhone ? '0.84rem' : '0.9rem',
+                      fontWeight: 700,
+                      color: '#475569',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.03em',
+                    }}
+                  >
+                    {group.label}
+                  </div>
+                )}
+                <table
                   style={{
+                    borderCollapse: 'collapse',
+                    width: '100%',
                     border: '1px solid #ccc',
-                    padding: '0.5rem',
-                    background: '#f5f5f5',
-                    textAlign: 'center',
-                    whiteSpace: 'nowrap',
+                    tableLayout: 'fixed',
+                    fontSize: isPhone ? '0.88rem' : '1rem',
                   }}
                 >
-                  {col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {CASES.map((caseName, rowIndex) => (
-              <tr key={caseName}>
-                <td
-                  style={{
-                    border: '1px solid #ccc',
-                    padding: '0.5rem',
-                    fontWeight: 600,
-                    background: '#f9fafb',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {caseName}
-                </td>
-                {COLUMNS.map((col, columnIndex) => {
-                  const cellIndex = columnIndex * CASES.length + rowIndex;
-                  const isActive =
-                    sessionStatus === 'in-progress' && cellIndex === activeIndex;
-                  const answer = answers[cellIndex];
-                  const hasAnswer = !!answer;
-                  const option = assignedOptions[cellIndex];
-                  const cell = CELLS[cellIndex];
-                  const correctValue =
-                    option && cell ? getCorrectEnding(cell, option) : '';
-                  const isFinished = sessionStatus === 'finished';
-                  const isCorrect =
-                    isFinished &&
-                    hasAnswer &&
-                    answersMatch(correctValue, answer!.value);
-                  const showInlineInput =
-                    sessionStatus === 'in-progress' && isActive && !hasAnswer;
-
-                  let background: string | undefined;
-                  if (isFinished) {
-                    background = isCorrect ? '#dcfce7' : '#fee2e2';
-                  } else if (isActive) {
-                    background = '#dbeafe';
-                  }
-
-                  return (
-                    <td
-                      key={col.id}
-                      style={{
-                        border: '1px solid #ccc',
-                        padding: '0.4rem 0.35rem',
-                        textAlign: 'center',
-                        background,
-                        verticalAlign: 'top',
-                      }}
-                    >
-                      <div
+                  <colgroup>
+                    <col style={{ width: caseColumnWidth }} />
+                    {group.columns.map((col) => (
+                      <col
+                        key={`${group.id}-${col.id}`}
                         style={{
-                          minHeight: '1.25rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.25rem',
-                          fontWeight: hasAnswer ? 600 : 400,
+                          width: `calc((100% - ${caseColumnWidth}) / ${group.columns.length})`,
+                        }}
+                      />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th
+                        style={{
+                          border: '1px solid #ccc',
+                          padding: isPhone ? '0.35rem 0.25rem' : '0.5rem',
+                          background: '#f5f5f5',
+                          textAlign: 'left',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        {isFinished && hasAnswer && (
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              fontSize: '0.9rem',
-                            }}
-                          >
-                            {isCorrect ? '✓' : '✗'}
-                          </span>
-                        )}
-                        {showInlineInput ? (
-                          <input
-                            type="text"
-                            value={currentInput}
-                            autoFocus
-                            onChange={(e) => setCurrentInput(applyMacrons(e.target.value))}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleSubmitAnswer();
-                              }
-                            }}
-                            style={{
-                              width: '100%',
-                              padding: '0.25rem 0.35rem',
-                              borderRadius: '0.3rem',
-                              border: '1px solid #60a5fa',
-                              outline: 'none',
-                            }}
-                          />
-                        ) : (
-                          <span>{answer?.value ?? ''}</span>
-                        )}
-                      </div>
-                      {isFinished && (
-                        <div
+                        Case
+                      </th>
+                      {group.columns.map((col) => (
+                        <th
+                          key={col.id}
                           style={{
-                            marginTop: '0.25rem',
-                            padding: '0.15rem 0.25rem',
-                            borderRadius: '0.25rem',
-                            backgroundColor: '#f9fafb',
-                            border: '1px solid #e5e7eb',
-                            fontSize: '0.75rem',
-                            color: '#4b5563',
+                            border: '1px solid #ccc',
+                            padding: isPhone ? '0.35rem 0.25rem' : '0.5rem',
+                            background: '#f5f5f5',
+                            textAlign: 'center',
+                            whiteSpace: 'nowrap',
                           }}
                         >
-                          Correct: {correctValue || '—'}
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                          {useShortColumnLabels ? col.shortLabel : col.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CASES.map((caseName, rowIndex) => (
+                      <tr key={`${group.id}-${caseName}`}>
+                        <td
+                          style={{
+                            border: '1px solid #ccc',
+                            padding: isPhone ? '0.35rem 0.25rem' : '0.5rem',
+                            fontWeight: 600,
+                            background: '#f9fafb',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {caseName}
+                        </td>
+                        {group.columns.map((col) => {
+                          const cellIndex = col.columnIndex * CASES.length + rowIndex;
+                          const isActive =
+                            sessionStatus === 'in-progress' && cellIndex === activeIndex;
+                          const answer = answers[cellIndex];
+                          const hasAnswer = !!answer;
+                          const option = assignedOptions[cellIndex];
+                          const cell = CELLS[cellIndex];
+                          const correctValue =
+                            option && cell ? getCorrectEnding(cell, option) : '';
+                          const isFinished = sessionStatus === 'finished';
+                          const isCorrect =
+                            isFinished &&
+                            hasAnswer &&
+                            answersMatch(correctValue, answer!.value);
+                          const showInlineInput =
+                            sessionStatus === 'in-progress' && isActive && !hasAnswer;
+
+                          let background: string | undefined;
+                          if (isFinished) {
+                            background = isCorrect ? '#dcfce7' : '#fee2e2';
+                          } else if (isActive) {
+                            background = '#dbeafe';
+                          }
+
+                          return (
+                            <td
+                              key={col.id}
+                              style={{
+                                border: '1px solid #ccc',
+                                padding: isPhone ? '0.3rem 0.2rem' : '0.4rem 0.35rem',
+                                textAlign: 'center',
+                                background,
+                                verticalAlign: 'top',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  minHeight: '1.25rem',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: isPhone ? '0.15rem' : '0.25rem',
+                                  fontWeight: hasAnswer ? 600 : 400,
+                                }}
+                              >
+                                {isFinished && hasAnswer && (
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      fontSize: '0.9rem',
+                                    }}
+                                  >
+                                    {isCorrect ? '✓' : '✗'}
+                                  </span>
+                                )}
+                                {showInlineInput ? (
+                                  <input
+                                    type="text"
+                                    value={currentInput}
+                                    autoFocus
+                                    onChange={(e) => setCurrentInput(applyMacrons(e.target.value))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSubmitAnswer();
+                                      }
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      minWidth: 0,
+                                      padding: isPhone ? '0.2rem 0.25rem' : '0.25rem 0.35rem',
+                                      borderRadius: '0.3rem',
+                                      border: '1px solid #60a5fa',
+                                      outline: 'none',
+                                      fontSize: isPhone ? '0.85rem' : '1rem',
+                                    }}
+                                  />
+                                ) : (
+                                  <span>{answer?.value ?? ''}</span>
+                                )}
+                              </div>
+                              {isFinished && (
+                                <div
+                                  style={{
+                                    marginTop: '0.25rem',
+                                    padding: '0.15rem 0.25rem',
+                                    borderRadius: '0.25rem',
+                                    backgroundColor: '#f9fafb',
+                                    border: '1px solid #e5e7eb',
+                                    fontSize: isPhone ? '0.68rem' : '0.75rem',
+                                    color: '#4b5563',
+                                  }}
+                                >
+                                  Correct: {correctValue || '—'}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <section style={{ marginBottom: '1.5rem' }}>
-        <div style={{ marginBottom: '0.5rem', fontWeight: 600 }}>
+        <div style={{ marginBottom: '0.5rem', fontWeight: 600, fontSize: isPhone ? '0.92rem' : '1rem' }}>
           {sessionStatus === 'idle' && 'Press Start to begin a practice round.'}
           {sessionStatus === 'in-progress' && activeCell && (
             <>
